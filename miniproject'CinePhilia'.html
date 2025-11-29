@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>CinePhilia</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #111;
+            color: #fff;
+            margin: 0;
+            padding: 0;
+        }
+
+        header {
+            background: #222;
+            padding: 20px;
+            text-align: center;
+            font-size: 28px;
+            font-weight: bold;
+        }
+
+        .container {
+            width: 90%;
+            max-width: 700px;
+            margin: auto;
+            margin-top: 30px;
+            background: #1c1c1c;
+            padding: 20px;
+            border-radius: 10px;
+        }
+
+        input, select, button {
+            width: 100%;
+            padding: 12px;
+            margin-top: 10px;
+            border-radius: 6px;
+            border: none;
+            font-size: 16px;
+        }
+
+        button {
+            background: #ff3d3d;
+            color: white;
+            cursor: pointer;
+        }
+
+        .results {
+            margin-top: 30px;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 20px;
+        }
+
+        .card {
+            background: #1f1f1f;
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        .card:hover {
+            transform: scale(1.05);
+        }
+
+        .card img {
+            width: 100%;
+            border-radius: 6px;
+        }
+
+        .card h3 {
+            font-size: 16px;
+            margin: 10px 0 5px;
+        }
+
+        .card p {
+            font-size: 13px;
+            opacity: 0.8;
+        }
+
+        #popup {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: #222;
+            padding: 20px;
+            width: 80%;
+            max-width: 500px;
+            border-radius: 10px;
+            display: none;
+            z-index: 100;
+        }
+
+        #popup h2 {
+            margin-top: 0;
+        }
+
+        #closePopup {
+            background: #ff3d3d;
+            padding: 10px;
+            border: none;
+            color: white;
+            width: 100%;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    CinePhilia
+</header>
+
+<div class="container">
+
+    <label>Last movie/series you watched (optional):</label>
+    <input type="text" id="lastWatched" placeholder="Example: Inception">
+
+    <label>Your mood (optional):</label>
+    <select id="mood">
+        <option value="">-- No Mood Selected --</option>
+        <option value="happy">Happy</option>
+        <option value="sad">Sad</option>
+        <option value="excited">Excited</option>
+        <option value="romantic">Romantic</option>
+        <option value="bored">Bored</option>
+    </select>
+
+    <button onclick="findRecommendations()">Get Recommendations</button>
+
+    <h2 style="margin-top:30px;">Recommended For You</h2>
+    <div id="results" class="results"></div>
+</div>
+
+<!-- Popup Summary -->
+<div id="popup">
+    <h2 id="popupTitle"></h2>
+    <p id="popupSummary"></p>
+    <button id="closePopup">Close</button>
+</div>
+
+<script>
+    const API_KEY = "5a451f18865692fae4dd1815d0c61d12";
+
+    const moodGenres = {
+        happy: 35,
+        sad: 18,
+        excited: 28,
+        romantic: 10749,
+        bored: 9648
+    };
+
+    window.onload = loadHomeRecommendations;
+
+    async function loadHomeRecommendations() {
+        const url = `https://api.themoviedb.org/3/trending/all/day?api_key=${API_KEY}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        displayResults(data.results.slice(0, 30));  // 30 items
+    }
+
+    async function findRecommendations() {
+        const last = document.getElementById("lastWatched").value.trim();
+        const mood = document.getElementById("mood").value;
+        const resultsDiv = document.getElementById("results");
+
+        resultsDiv.innerHTML = "Loading...";
+
+        if (!last && !mood) {
+            resultsDiv.innerHTML = "<p>⚠ Please enter at least one option.</p>";
+            return;
+        }
+
+        let recommendations = [];
+
+        if (!last && mood) {
+            const genre = moodGenres[mood];
+            const genreUrl = `https://api.themoviedb.org/3/discover/movie?api_key=${API_KEY}&with_genres=${genre}`;
+
+            const moodResponse = await fetch(genreUrl);
+            const moodData = await moodResponse.json();
+
+            recommendations = moodData.results.slice(0, 30); // 30 items
+        }
+
+        if (last) {
+            const searchUrl = `https://api.themoviedb.org/3/search/multi?api_key=${API_KEY}&query=${encodeURIComponent(last)}`;
+            const searchResponse = await fetch(searchUrl);
+            const searchData = await searchResponse.json();
+
+            if (!searchData.results || searchData.results.length === 0) {
+                resultsDiv.innerHTML = "<p>❌ No match found.</p>";
+                return;
+            }
+
+            const item = searchData.results[0];
+            const id = item.id;
+            const mediaType = item.media_type;
+
+            const recUrl = `https://api.themoviedb.org/3/${mediaType}/${id}/recommendations?api_key=${API_KEY}`;
+            const recResponse = await fetch(recUrl);
+            const recData = await recResponse.json();
+
+            recommendations = recData.results;  // Will slice later
+        }
+
+        if (last && mood) {
+            const genre = moodGenres[mood];
+            recommendations = recommendations.filter(r => r.genre_ids.includes(genre));
+        }
+
+        if (recommendations.length === 0) {
+            resultsDiv.innerHTML = "<p>No recommendations found.</p>";
+            return;
+        }
+
+        displayResults(recommendations.slice(0, 30)); // 30 items
+    }
+
+    function displayResults(list) {
+        const resultsDiv = document.getElementById("results");
+        resultsDiv.innerHTML = "";
+
+        list.forEach(item => {
+            const img = item.poster_path
+                ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
+                : "https://via.placeholder.com/300x450?text=No+Image";
+
+            const title = item.title || item.name || "Unknown Title";
+            const overview = (item.overview || "No description available.").replace(/'/g, "\\'");
+
+            resultsDiv.innerHTML += `
+                <div class="card" onclick="showSummary('${title.replace(/'/g, "\\'")}', '${overview}')">
+                    <img src="${img}">
+                    <h3>${title}</h3>
+                    <p>⭐ ${item.vote_average}</p>
+                </div>
+            `;
+        });
+    }
+
+    function showSummary(title, summary) {
+        document.getElementById("popupTitle").innerText = title;
+        document.getElementById("popupSummary").innerText = summary;
+        document.getElementById("popup").style.display = "block";
+    }
+
+    document.getElementById("closePopup").onclick = () => {
+        document.getElementById("popup").style.display = "none";
+    };
+</script>
+
+</body>
+</html>
